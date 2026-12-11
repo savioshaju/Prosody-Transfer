@@ -1072,6 +1072,7 @@ def generate_pipeline_report(res: Dict[str, Any]) -> str:
                 lines.append(f"      Post-clauses     : {comp['post_clauses']}")
     else:
         lines.append("  * (No positional cleft reorderings produced.)")
+    
 
     # --- Branch B: PREVERBAL FOCUS POSITIONING (Jayaseelan 2023 Dravidian SOV Architecture) ---
     lines.append("\n" + "-" * 80)
