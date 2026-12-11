@@ -50,6 +50,7 @@ from aligner.alignment_utils import extract_alignment_and_prosody, strip_punctua
 from aligner.tokenizer import tokenize_malayalam
 from aligner.simalign_wrapper import SimAlignerWrapper
 from aligner.morpho_simalign import MorphoSimAligner
+from aligner.llm_aligner_wrapper import LLMAlignerWrapper
 from cleft.bhashik_focus_reorderer import BhashikFocusReorderer
 from cleft.preverbal_focus_reorderer import PreverbalFocusReorderer, is_wh_question
 from translators.bhashaverse_translator import BhashaverseTranslator
@@ -321,10 +322,11 @@ class AwesomeCleftPipeline:
         self,
         cleft_engine: str = "ssf",  # "ssf" (CleftPipeline) or "neural" (BhashikFocusReorderer)
         model_dir: Optional[str] = None,
-        aligner_type: str = "morpho",  # "morpho" (Morpho-SimAlign: Best Accuracy), "syntactic" (0 MB standalone), or "simalign"
+        aligner_type: str = "morpho",  # "morpho", "syntactic", "simalign", "awesome", or "llm"
         aligner_model: Optional[str] = None,
         aligner_method: str = "itermax",  # for simalign: "itermax", "argmax", "match"
         device: Optional[str] = None,
+        llm_provider: Optional[str] = None,
     ):
         self.cleft_engine = cleft_engine.lower()
         self.aligner_type = (aligner_type or "morpho").lower()
@@ -341,6 +343,12 @@ class AwesomeCleftPipeline:
                 model_name=aligner_model if aligner_model else default_model,
                 matching_method=aligner_method,
                 device=device,
+            )
+        elif self.aligner_type in ("llm", "gemini", "ollama"):
+            provider = llm_provider or (self.aligner_type if self.aligner_type != "llm" else None)
+            self.aligner = LLMAlignerWrapper(
+                provider=provider,
+                model_name=aligner_model or None,
             )
         else:
             self.aligner = AwesomeAlignerWrapper(
@@ -1135,8 +1143,9 @@ def main():
     parser.add_argument("--en_focus", "-ef", type=str, default="", help="English focus word (e.g. 'Father')")
     parser.add_argument("--ml_focus", "-mf", type=str, default="", help="Malayalam focus word (optional, derived via alignment if omitted)")
     parser.add_argument("--op", "-o", type=str, default="CLEFT", choices=["CLEFT", "FRONTING"], help="Focus operation")
-    parser.add_argument("--aligner", "-a", type=str, default="morpho", choices=["morpho", "syntactic", "awesome", "simalign"], help="Word aligner engine ('morpho' [Morpho-SimAlign: Best Accuracy], 'syntactic' [standalone phrase chunking], 'awesome', or 'simalign')")
-    parser.add_argument("--aligner_model", type=str, default="", help="Model for word aligner (e.g. 'bert-base-multilingual-cased' or 'xlm-roberta-base')")
+    parser.add_argument("--aligner", "-a", type=str, default="morpho", choices=["morpho", "syntactic", "awesome", "simalign", "llm"], help="Word aligner engine ('morpho' [Morpho-SimAlign: Best Accuracy], 'syntactic' [standalone phrase chunking], 'awesome', 'simalign', or 'llm')")
+    parser.add_argument("--llm_provider", type=str, default="", choices=["", "gemini", "ollama", "openai"], help="LLM provider when --aligner llm is selected (default: gemini, or LLM_PROVIDER env var)")
+    parser.add_argument("--aligner_model", type=str, default="", help="Model for word aligner (e.g. 'bert-base-multilingual-cased', 'gemini-3.5-flash-lite', or 'qwen3')")
     parser.add_argument("--aligner_method", type=str, default="itermax", choices=["itermax", "argmax", "match"], help="Matching method for SimAlign ('itermax', 'argmax', 'match')")
     parser.add_argument("--output", "-out", type=str, default="output.txt", help="Output file path (default: output.txt)")
     parser.add_argument(
@@ -1207,6 +1216,7 @@ def main():
         aligner_type=args.aligner,
         aligner_model=args.aligner_model or None,
         aligner_method=args.aligner_method,
+        llm_provider=args.llm_provider or None,
     )
     res = pipeline.process(
         english_sentence=en_sent,
