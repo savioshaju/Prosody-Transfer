@@ -893,6 +893,18 @@ class CleftPipeline:
         # SEPARATE LATER PHASE CHECK: Absence of Verb / Support-Verb
         # --------------------------------------------------------------
         main_verb = sentence_ir.main_verb or ""
+        # In Malayalam SOV clauses, if main_verb was matched on a non-finite medial participle (-ഇ)
+        # while the sentence-final lexical token is a finite verb, prefer the matrix finite verb.
+        non_punct_tokens = [t.form for t in sentence_ir.tokens if t.form and not all(ch in ".,!?;:\"'()[]" for ch in t.form)]
+        if non_punct_tokens:
+            last_form = non_punct_tokens[-1]
+            if (
+                last_form != main_verb
+                and last_form not in (focus_word or "").split()
+                and self._is_verbal_token(last_form)
+                and (not main_verb or main_verb in (focus_word or "").split() or main_verb.endswith("ി"))
+            ):
+                main_verb = last_form
 
         # Check for existential suppletive predicate (ഉണ്ട്)
         # Mohanan & Mohanan (1999): Reduced cleft replaces ഉണ്ട് with ആണ്
@@ -940,37 +952,44 @@ class CleftPipeline:
             normalized_verb = self._decopularize(main_verb)
             norm_status = "VALID"
         elif main_verb and self._is_verbal_token(main_verb) and main_verb != focus_word:
-            # Delegate strictly to VerbNormalizer for finite matrix verbs
-            norm_res = self._verb_normalizer.normalize(main_verb)
-            norm_status = norm_res.get("status", "UNRESOLVED")
-
-            if norm_status == "NEEDS_VERIFICATION":
-                return CleftResult(
-                    original_sentence=tagged_sentence,
-                    clean_sentence=clean_sentence,
-                    focus_word=focus_word,
-                    focus_token=focus_token,
-                    constituent_type=constituent_type,
-                    main_verb=main_verb,
-                    status="NEEDS_VERIFICATION",
-                    phase="PHASE_2_NORMALIZATION",
-                    error=f"Matrix verb normalization requires verification: {norm_res.get('failure_reason', '')}",
-                )
-
-            if norm_status != "VALID" or not norm_res.get("normalized"):
-                return CleftResult(
-                    original_sentence=tagged_sentence,
-                    clean_sentence=clean_sentence,
-                    focus_word=focus_word,
-                    focus_token=focus_token,
-                    constituent_type=constituent_type,
-                    main_verb=main_verb,
-                    status="UNRESOLVED",
-                    phase="PHASE_2_NORMALIZATION",
-                    error=f"Matrix verb normalization failed: {norm_res.get('failure_reason', '')}",
-                )
+            # Present-perfect aspect (-ഇട്ടുണ്ട് / -ീട്ടുണ്ട് -> -ഇട്ടുള്ളത് / -ീട്ടുള്ളത്)
+            clean_mv = strip_punctuation(main_verb).strip()
+            if clean_mv.endswith("ിട്ടുണ്ട്") or clean_mv.endswith("ീട്ടുണ്ട്"):
+                punct_tail = main_verb[len(clean_mv):] if main_verb.startswith(clean_mv) else ""
+                normalized_verb = clean_mv[:-len("ഉണ്ട്")] + "ുള്ളത്" + punct_tail
+                norm_status = "VALID"
             else:
-                normalized_verb = norm_res["normalized"]
+                # Delegate strictly to VerbNormalizer for finite matrix verbs
+                norm_res = self._verb_normalizer.normalize(main_verb)
+                norm_status = norm_res.get("status", "UNRESOLVED")
+
+                if norm_status == "NEEDS_VERIFICATION":
+                    return CleftResult(
+                        original_sentence=tagged_sentence,
+                        clean_sentence=clean_sentence,
+                        focus_word=focus_word,
+                        focus_token=focus_token,
+                        constituent_type=constituent_type,
+                        main_verb=main_verb,
+                        status="NEEDS_VERIFICATION",
+                        phase="PHASE_2_NORMALIZATION",
+                        error=f"Matrix verb normalization requires verification: {norm_res.get('failure_reason', '')}",
+                    )
+
+                if norm_status != "VALID" or not norm_res.get("normalized"):
+                    return CleftResult(
+                        original_sentence=tagged_sentence,
+                        clean_sentence=clean_sentence,
+                        focus_word=focus_word,
+                        focus_token=focus_token,
+                        constituent_type=constituent_type,
+                        main_verb=main_verb,
+                        status="UNRESOLVED",
+                        phase="PHASE_2_NORMALIZATION",
+                        error=f"Matrix verb normalization failed: {norm_res.get('failure_reason', '')}",
+                    )
+                else:
+                    normalized_verb = norm_res["normalized"]
         else:
             # In the absence of a verb (verbless/equational sentence, Moag §2.5, §5.4, §11.2),
             # skip verb normalization completely.
@@ -1575,6 +1594,10 @@ class CleftPipeline:
         clean = strip_punctuation(main_verb).strip()
         if not clean:
             return False
+        # Present-perfect aspect (-ഇട്ടുണ്ട് / -ീട്ടുണ്ട്) is a finite verb, NOT existential ഉണ്ട്
+        if clean.endswith("ിട്ടുണ്ട്") or clean.endswith("ീട്ടുണ്ട്"):
+            return False
+
         # Standalone ഉണ്ട്
         if clean == "ഉണ്ട്":
             return True
@@ -1627,6 +1650,18 @@ class CleftPipeline:
 
         # 1. Check main_verb first
         main_verb = sentence_ir.main_verb or ""
+        # In Malayalam SOV clauses, if main_verb was matched on a non-finite medial participle (-ഇ)
+        # while the sentence-final lexical token is a finite verb, prefer the matrix finite verb.
+        non_punct_tokens = [t.form for t in sentence_ir.tokens if t.form and not all(ch in ".,!?;:\"'()[]" for ch in t.form)]
+        if non_punct_tokens:
+            last_form = non_punct_tokens[-1]
+            if (
+                last_form != main_verb
+                and last_form not in (focus_word or "").split()
+                and self._is_verbal_token(last_form)
+                and (not main_verb or main_verb in (focus_word or "").split() or main_verb.endswith("ി"))
+            ):
+                main_verb = last_form
         clean_mv = strip_punctuation(main_verb).strip()
         if clean_mv and (clean_mv.endswith("മുണ്ട്") or clean_mv.endswith("യുണ്ട്") or clean_mv == "ഉണ്ട്" or clean_mv.endswith("ഉണ്ട്")):
             stripped = self._strip_existential(clean_mv)
@@ -1638,6 +1673,8 @@ class CleftPipeline:
             tf = strip_punctuation(t.form).strip()
             if tf == clean_focus:
                 continue  # Skip the focus word itself
+            if tf.endswith("ിട്ടുണ്ട്") or tf.endswith("ീട്ടുണ്ട്"):
+                continue
             if tf.endswith("മുണ്ട്") or tf.endswith("യുണ്ട്") or tf == "ഉണ്ട്" or tf.endswith("ഉണ്ട്"):
                 stripped = self._strip_existential(tf)
                 return t.form, stripped

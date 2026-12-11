@@ -147,12 +147,18 @@ def _attach_aanu_surface_core(word: str) -> str:
     if word.endswith("ൻ") or word.endswith("ന്"):
         stem = word[:-1] if word.endswith("ൻ") else word[:-2]
         return stem + "നാണ്"
+    if word.endswith("പ്പോൾ") or word.endswith("പ്പോള്‍"):
+        stem = word[:-1] if word.endswith("പ്പോൾ") else word[:-2]
+        return stem + "ഴാണ്"
     if word.endswith("ൾ") or word.endswith("ള്"):
         stem = word[:-1] if word.endswith("ൾ") else word[:-2]
         return stem + "ളാണ്"
     if word.endswith("ർ") or word.endswith("ര്"):
         stem = word[:-1] if word.endswith("ർ") else word[:-2]
-        return stem + "രാണ്"
+        # Human/agentive suffixes (-മാർ, -ക്കാർ, -വർ) take alveolar രാണ്; other ർ stems take റാണ്
+        if any(word.endswith(sfx) for sfx in ("മാർ", "മാര്", "ക്കാർ", "ക്കാര്", "വർ", "വര്")):
+            return stem + "രാണ്"
+        return stem + "റാണ്"
     if word.endswith("ൺ") or word.endswith("ണ്"):
         stem = word[:-1] if word.endswith("ൺ") else word[:-2]
         return stem + "ണാണ്"
@@ -185,10 +191,10 @@ def _attach_aanu_surface_core(word: str) -> str:
         return word[:-1] + "ാണ്"
 
     # ---------------------------------------------------------------
-    # Predicate complement / adverbial suffix -ായി + ആണ് → -ായിയാണ്
+    # Predicate complement / adverbial suffix -ായി + ആണ് → -ആയാണ് (ഇ-elision)
     # ---------------------------------------------------------------
     if word.endswith("ായി"):
-        return word + "യാണ്"
+        return word[:-1] + "ാണ്"
 
     # 1b. വകാരാഗമം (Vakāra-āgamam): rounded/back vowels → വ insertion
     #     ഉ, ഊ, ഒ, ഓ, ഔ (+ vowel signs ു, ൂ, ൊ, ോ, ൌ, ൗ) + ആണ് → + വാണ്
@@ -395,7 +401,10 @@ class CopulaLayer:
         elif pattern.endswith("ൻ") or pattern.endswith("ന്"):
             pattern = (pattern[:-1] if pattern.endswith("ൻ") else pattern[:-2]) + "ന"
         elif pattern.endswith("ർ") or pattern.endswith("ര്"):
-            pattern = (pattern[:-1] if pattern.endswith("ർ") else pattern[:-2]) + "ര"
+            if any(pattern.endswith(sfx) for sfx in ("മാർ", "മാര്", "ക്കാർ", "ക്കാര്", "വർ", "വര്")):
+                pattern = (pattern[:-1] if pattern.endswith("ർ") else pattern[:-2]) + "ര"
+            else:
+                pattern = (pattern[:-1] if pattern.endswith("ർ") else pattern[:-2]) + "റ"
         elif pattern.endswith("ൾ") or pattern.endswith("ള്"):
             pattern = (pattern[:-1] if pattern.endswith("ൾ") else pattern[:-2]) + "ള"
         elif pattern.endswith("ൺ") or pattern.endswith("ണ്"):
